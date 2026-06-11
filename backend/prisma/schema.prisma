@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  company      String
+  createdAt    DateTime @default(now())
+
+  contracts     Contract[]
+  scenarios     Scenario[]
+  complianceDocs ComplianceDoc[]
+  auditReports  AuditReport[]
+}
+
+model ResinGrade {
+  id         String   @id @default(uuid())
+  code       String   @unique
+  name       String
+  pricePerLb Decimal  @db.Decimal(10, 4)
+  certified  Boolean  @default(true)
+
+  contracts Contract[]
+}
+
+model VolumeTier {
+  id         String  @id @default(uuid())
+  name       String
+  minLb      Int
+  maxLb      Int
+  pricePerLb Decimal @db.Decimal(10, 4)
+  mostCommon Boolean @default(false)
+  sortOrder  Int     @default(0)
+
+  contracts Contract[]
+}
+
+model SpotPrice {
+  id              String   @id @default(uuid())
+  gradeCode       String
+  virginPricePerLb Decimal @db.Decimal(10, 4)
+  effectiveDate   DateTime @default(now())
+}
+
+model Contract {
+  id              String   @id @default(uuid())
+  userId          String
+  tierId          String
+  gradeId         String
+  annualVolumeLb  Int
+  lockedPricePerLb Decimal @db.Decimal(10, 4)
+  status          String   @default("draft") // draft | active | expired
+  termMonths      Int      @default(12)
+  startDate       DateTime @default(now())
+  volumeDrawnLb   Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier           VolumeTier      @relation(fields: [tierId], references: [id])
+  grade          ResinGrade      @relation(fields: [gradeId], references: [id])
+  complianceDocs ComplianceDoc[]
+  auditReports   AuditReport[]
+
+  @@index([userId])
+}
+
+model Scenario {
+  id                String   @id @default(uuid())
+  userId            String
+  name              String
+  annualVolumeLb    Int
+  skuCount          Int
+  virginSpotPerLb   Decimal  @db.Decimal(10, 4)
+  gradeCode         String
+  clearloopPerLb    Decimal  @db.Decimal(10, 4)
+  annualSavings     Decimal  @db.Decimal(14, 2)
+  perSkuMarginImpact Decimal @db.Decimal(14, 2)
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ComplianceDoc {
+  id         String   @id @default(uuid())
+  userId     String
+  contractId String?
+  retailer   String   // walmart | target | costco
+  title      String
+  status     String   @default("draft") // draft | certified | expired
+  certNumber String
+  createdAt  DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contract Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+model AuditReport {
+  id                 String   @id @default(uuid())
+  userId             String
+  contractId         String?
+  quarter            String   // e.g. 2025-Q1
+  recycledContentPct Decimal  @db.Decimal(5, 2)
+  volumeLb           Int
+  certifiedLb        Int
+  status             String   @default("open") // open | closed | exported
+  createdAt          DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contract Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
